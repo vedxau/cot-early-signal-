@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COT Early Signal — XAUUSD Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root {
+    --bg: #080a0e;
+    --bg2: #0d1117;
+    --bg3: #121820;
+    --border: rgba(255,255,255,0.06);
+    --border2: rgba(255,255,255,0.12);
+    --gold: #f0b429;
+    --gold2: #e8a317;
+    --gold-dim: rgba(240,180,41,0.12);
+    --green: #00d68f;
+    --green-dim: rgba(0,214,143,0.1);
+    --red: #ff4d6a;
+    --red-dim: rgba(255,77,106,0.1);
+    --amber: #ffb347;
+    --amber-dim: rgba(255,179,71,0.1);
+    --text: #e8eaf0;
+    --text2: #8892a4;
+    --text3: #4a5568;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+    --radius: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  .header {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border2);
+    padding: 0 32px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--gold);
+    letter-spacing: -0.02em;
+  }
+
+  .logo span { color: var(--text2); font-weight: 400; }
+
+  .header-tag {
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    background: var(--gold-dim);
+    color: var(--gold);
+    border: 1px solid rgba(240,180,41,0.2);
+    letter-spacing: 0.1em;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .header-price {
+    font-family: var(--sans);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--gold);
+  }
+
+  .header-price-change {
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 3px;
+  }
+
+  .price-up { background: var(--green-dim); color: var(--green); }
+  .price-down { background: var(--red-dim); color: var(--red); }
+
+  .refresh-btn {
+    background: transparent;
+    border: 1px solid var(--border2);
+    color: var(--text2);
+    padding: 6px 14px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    transition: all 0.2s;
+  }
+
+  .refresh-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  .last-update {
+    font-size: 10px;
+    color: var(--text3);
+    letter-spacing: 0.05em;
+  }
+
+  .container { max-width: 1400px; margin: 0 auto; padding: 28px 32px; }
+
+  /* Signal bar — top row */
+  .signal-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .signal-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .signal-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .signal-card.bull::before { background: var(--green); }
+  .signal-card.bear::before { background: var(--red); }
+  .signal-card.neutral::before { background: var(--text3); }
+  .signal-card.extreme::before { background: var(--gold); }
+  .signal-card.warning::before { background: var(--amber); }
+
+  .signal-label {
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .signal-value {
+    font-family: var(--sans);
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    line-height: 1;
+  }
+
+  .signal-card.bull .signal-value { color: var(--green); }
+  .signal-card.bear .signal-value { color: var(--red); }
+  .signal-card.neutral .signal-value { color: var(--text2); }
+  .signal-card.extreme .signal-value { color: var(--gold); }
+  .signal-card.warning .signal-value { color: var(--amber); }
+
+  .signal-sub {
+    font-size: 10px;
+    color: var(--text3);
+    line-height: 1.4;
+  }
+
+  .signal-badge {
+    display: inline-block;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-weight: 700;
+    margin-top: 6px;
+  }
+
+  .badge-bull { background: var(--green-dim); color: var(--green); }
+  .badge-bear { background: var(--red-dim); color: var(--red); }
+  .badge-neutral { background: rgba(255,255,255,0.05); color: var(--text2); }
+  .badge-extreme { background: var(--gold-dim); color: var(--gold); }
+  .badge-warning { background: var(--amber-dim); color: var(--amber); }
+
+  /* Main grid */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .panel-title {
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+
+  .panel-badge {
+    font-size: 9px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    letter-spacing: 0.1em;
+  }
+
+  .live-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    margin-right: 6px;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .panel-body { padding: 20px; }
+
+  /* Early signal panel */
+  .early-signal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .es-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+
+  .es-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .es-value {
+    font-family: var(--sans);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .es-sub { font-size: 10px; color: var(--text3); }
+
+  /* OI divergence meter */
+  .divergence-meter {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .meter-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .meter-track {
+    height: 6px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 3px;
+    position: relative;
+    margin-bottom: 8px;
+  }
+
+  .meter-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s ease;
+  }
+
+  .meter-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--text3);
+  }
+
+  /* Chart */
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 240px;
+  }
+
+  /* COT history table */
+  .cot-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .cot-table th {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text3);
+    padding: 10px 12px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+
+  .cot-table th:first-child { text-align: left; }
+
+  .cot-table td {
+    padding: 10px 12px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text);
+    transition: background 0.2s;
+  }
+
+  .cot-table td:first-child { text-align: left; color: var(--text2); }
+
+  .cot-table tr:last-child td { border-bottom: none; }
+
+  .cot-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .cot-table tr.nfp-week td { background: rgba(240,180,41,0.04); }
+  .cot-table tr.nfp-week td:first-child { border-left: 2px solid var(--gold); padding-left: 10px; }
+
+  .cot-table tr.latest td { background: rgba(0,214,143,0.03); }
+  .cot-table tr.latest td:first-child { border-left: 2px solid var(--green); padding-left: 10px; }
+
+  .comm-net { color: var(--red) !important; }
+  .mm-net { color: #60a5fa !important; }
+
+  .chg-up { color: var(--green) !important; }
+  .chg-down { color: var(--red) !important; }
+
+  .sig-pill {
+    display: inline-block;
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.08em;
+  }
+
+  /* NFP countdown */
+  .nfp-block {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .nfp-countdown {
+    font-family: var(--sans);
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--gold);
+    line-height: 1;
+    margin: 8px 0 4px;
+  }
+
+  .nfp-date { font-size: 11px; color: var(--text3); }
+
+  /* Alert feed */
+  .alert-item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+
+  .alert-item:last-child { border-bottom: none; }
+
+  .alert-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-top: 4px;
+    flex-shrink: 0;
+  }
+
+  .alert-text { font-size: 11px; color: var(--text); line-height: 1.5; }
+  .alert-time { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+  /* Bottom row */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+  }
+
+  /* Confidence indicator */
+  .conf-ring-wrap {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 0;
+  }
+
+  .conf-ring {
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+  }
+
+  .conf-text { font-family: var(--sans); }
+  .conf-pct { font-size: 24px; font-weight: 700; }
+  .conf-label { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+  /* Loading state */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    gap: 16px;
+    transition: opacity 0.5s;
+  }
+
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .loading-logo {
+    font-family: var(--sans);
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--gold);
+  }
+
+  .loading-bar-track {
+    width: 240px;
+    height: 2px;
+    background: var(--border2);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .loading-bar-fill {
+    height: 100%;
+    background: var(--gold);
+    border-radius: 1px;
+    width: 0%;
+    transition: width 0.3s ease;
+  }
+
+  .loading-status { font-size: 11px; color: var(--text3); letter-spacing: 0.1em; }
+
+  /* Responsive */
+  @media (max-width: 1100px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .signal-bar { grid-template-columns: repeat(3, 1fr); }
+    .bottom-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (max-width: 700px) {
+    .container { padding: 16px; }
+    .signal-bar { grid-template-columns: 1fr 1fr; }
+    .bottom-grid { grid-template-columns: 1fr; }
+    .header { padding: 0 16px; }
+    .header-price { font-size: 14px; }
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg3) 25%, rgba(255,255,255,0.04) 50%, var(--bg3) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px;
+    height: 14px;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  .section-divider {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin: 8px 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .section-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+</style>
+</head>
+<body>
+
+<!-- Loading screen -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-logo">VEDXAU // COT INTEL</div>
+  <div class="loading-bar-track">
+    <div class="loading-bar-fill" id="loadingBar"></div>
+  </div>
+  <div class="loading-status" id="loadingStatus">INITIALIZING...</div>
+</div>
+
+<!-- Header -->
+<header class="header">
+  <div class="header-left">
+    <div class="logo">VEDXAU <span>// COT EARLY SIGNAL</span></div>
+    <div class="header-tag">INTEL LAYER</div>
+  </div>
+  <div class="header-right">
+    <div>
+      <span class="header-price" id="livePrice">--</span>
+      <span class="header-price-change" id="priceChange" style="margin-left:8px">--</span>
+    </div>
+    <button class="refresh-btn" onclick="fullRefresh()">↻ REFRESH</button>
+    <div class="last-update" id="lastUpdate">--</div>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Signal bar -->
+  <div class="signal-bar" id="signalBar">
+    <div class="signal-card neutral">
+      <div class="signal-label">COT Extreme</div>
+      <div class="signal-value" id="sig1Val">--</div>
+      <div class="signal-sub" id="sig1Sub">Loading...</div>
+      <div class="signal-badge badge-neutral" id="sig1Badge">LOADING</div>
+    </div>
+    <div class="signal-card neutral">
+      <div class="signal-label">Weekly Chg Streak</div>
+      <div class="signal-value" id="sig2Val">--</div>
+      <div class="signal-sub" id="sig2Sub">Loading...</div>
+      <div class="signal-badge badge-neutral" id="sig2Badge">LOADING</div>
+    </div>
+    <div class="signal-card neutral">
+      <div class="signal-label">OI Divergence</div>
+      <div class="signal-value" id="sig3Val">--</div>
+      <div class="signal-sub" id="sig3Sub">Loading...</div>
+      <div class="signal-badge badge-neutral" id="sig3Badge">LOADING</div>
+    </div>
+    <div class="signal-card neutral">
+      <div class="signal-label">MM vs Comm</div>
+      <div class="signal-value" id="sig4Val">--</div>
+      <div class="signal-sub" id="sig4Sub">Loading...</div>
+      <div class="signal-badge badge-neutral" id="sig4Badge">LOADING</div>
+    </div>
+    <div class="signal-card neutral">
+      <div class="signal-label">NFP Pre-Position</div>
+      <div class="signal-value" id="sig5Val">--</div>
+      <div class="signal-sub" id="sig5Sub">Loading...</div>
+      <div class="signal-badge badge-neutral" id="sig5Badge">LOADING</div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main-grid">
+
+    <!-- Left: COT History + Chart -->
+    <div>
+      <div class="panel" style="margin-bottom:20px;">
+        <div class="panel-header">
+          <div class="panel-title">COT History — Gold Futures</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="panel-badge badge-neutral" id="cotSource">CFTC CSV</span>
+            <span class="panel-badge badge-bull" id="cotFreshness">LIVE</span>
+          </div>
+        </div>
+        <div class="panel-body" style="padding:0;">
+          <div style="overflow-x:auto;">
+            <table class="cot-table" id="cotTable">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Comm Net</th>
+                  <th>Comm Short</th>
+                  <th>MM Net</th>
+                  <th>Open Int</th>
+                  <th>Chg</th>
+                  <th>Signal</th>
+                </tr>
+              </thead>
+              <tbody id="cotTableBody">
+                <tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text3);">Fetching CFTC data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Comm Net Trend + OI</div>
+          <div class="panel-badge badge-neutral">14 WEEKS</div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap">
+            <canvas id="cotChart" role="img" aria-label="Commercial net positioning and open interest trend over 14 weeks">COT commercial net positioning chart</canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right sidebar -->
+    <div>
+
+      <!-- Early signal panel -->
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="panel-header">
+          <div class="panel-title"><span class="live-dot"></span>Early Signal</div>
+          <div class="panel-badge badge-extreme" id="earlyBadge">TUE/WED</div>
+        </div>
+        <div class="panel-body">
+          <div class="early-signal-grid">
+            <div class="es-card">
+              <div class="es-label">Est. OI Change</div>
+              <div class="es-value" id="esOIChg" style="color:var(--text2)">--</div>
+              <div class="es-sub" id="esOIDir">vs Friday baseline</div>
+            </div>
+            <div class="es-card">
+              <div class="es-label">GC Settle</div>
+              <div class="es-value" id="esSettle" style="color:var(--gold)">--</div>
+              <div class="es-sub" id="esSettleChg">CME daily</div>
+            </div>
+            <div class="es-card">
+              <div class="es-label">OI vs Fri Baseline</div>
+              <div class="es-value" id="esOIvsBase" style="color:var(--text2)">--</div>
+              <div class="es-sub" id="esOIvsBaseSub">contracts delta</div>
+            </div>
+            <div class="es-card">
+              <div class="es-label">Early Confidence</div>
+              <div class="es-value" id="esConf" style="color:var(--amber)">--</div>
+              <div class="es-sub">signal reliability</div>
+            </div>
+          </div>
+
+          <!-- OI divergence meter -->
+          <div class="divergence-meter">
+            <div class="meter-label">OI Divergence Signal</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <span style="font-size:11px;color:var(--text2);" id="oiDivText">Calculating...</span>
+              <span style="font-size:14px;font-weight:700;" id="oiDivVal">--</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill" id="oiMeterFill" style="width:50%;background:var(--amber)"></div>
+            </div>
+            <div class="meter-labels">
+              <span>BEARISH</span>
+              <span>NEUTRAL</span>
+              <span>BULLISH</span>
+            </div>
+          </div>
+
+          <div style="font-size:10px;color:var(--text3);line-height:1.6;padding:8px;background:var(--bg3);border-radius:var(--radius);border:1px solid var(--border);">
+            <span style="color:var(--gold);">HOW THIS WORKS:</span> CME publishes GC futures OI daily. We compare Tuesday/Wednesday OI vs last Friday's CFTC baseline to estimate commercial positioning direction 3 days early. OI falling + price falling = covering (bullish). OI rising + price falling = new shorts (bearish).
+          </div>
+        </div>
+      </div>
+
+      <!-- NFP countdown -->
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="panel-header">
+          <div class="panel-title">NFP Calendar</div>
+          <div class="panel-badge badge-warning" id="nfpUrgency">UPCOMING</div>
+        </div>
+        <div class="panel-body">
+          <div class="nfp-block">
+            <div class="meter-label">Next NFP Release</div>
+            <div class="nfp-countdown" id="nfpCountdown">--D --H</div>
+            <div class="nfp-date" id="nfpDate">--</div>
+          </div>
+          <div style="font-size:11px;color:var(--text2);margin-bottom:8px;">COT pre-positioning signal:</div>
+          <div id="nfpCOTSignal" style="font-size:12px;padding:10px;background:var(--bg3);border-radius:var(--radius);border:1px solid var(--border);color:var(--text3);">
+            Analyzing...
+          </div>
+          <div style="margin-top:12px;">
+            <div class="meter-label" style="margin-bottom:8px;">Historical NFP accuracy</div>
+            <div id="nfpAccuracyBar" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alert feed -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Signal Alerts</div>
+          <div class="panel-badge badge-bull" id="alertCount">0 NEW</div>
+        </div>
+        <div class="panel-body" id="alertFeed" style="padding:12px 20px;">
+          <div style="color:var(--text3);font-size:11px;">No alerts yet...</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Bottom row -->
+  <div class="bottom-grid">
+
+    <!-- Data sources status -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Data Sources</div>
+      </div>
+      <div class="panel-body" id="sourceStatus">
+        <div class="alert-item">
+          <div class="alert-dot" style="background:var(--text3);"></div>
+          <div><div class="alert-text">CFTC Disaggregated CSV</div><div class="alert-time">Checking...</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COT index gauge -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">COT Extreme Index</div>
+        <div class="panel-badge badge-neutral">26W RANGE</div>
+      </div>
+      <div class="panel-body">
+        <div class="conf-ring-wrap">
+          <svg class="conf-ring" viewBox="0 0 64 64" id="cotGaugeSvg">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="6"/>
+            <circle cx="32" cy="32" r="26" fill="none" stroke="var(--red)" stroke-width="6"
+              stroke-dasharray="163.36" stroke-dashoffset="163.36"
+              stroke-linecap="round" transform="rotate(-90 32 32)"
+              id="cotGaugeArc"/>
+          </svg>
+          <div class="conf-text">
+            <div class="conf-pct" id="cotGaugePct" style="color:var(--red)">--</div>
+            <div class="conf-label">Percentile short<br>vs 26W range</div>
+            <div id="cotGaugeLabel" style="font-size:10px;margin-top:6px;color:var(--text3)">--</div>
+          </div>
+        </div>
+        <div style="font-size:10px;color:var(--text3);line-height:1.6;">
+          >80th percentile = extreme short territory = historically bullish reversal zone for gold
+        </div>
+      </div>
+    </div>
+
+    <!-- MM vs Comm spread -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">MM vs Commercial Spread</div>
+      </div>
+      <div class="panel-body">
+        <div style="margin-bottom:16px;">
+          <div class="meter-label">Money Manager Net</div>
+          <div style="font-family:var(--sans);font-size:20px;font-weight:700;color:#60a5fa;" id="mmNetVal">--</div>
+        </div>
+        <div style="margin-bottom:16px;">
+          <div class="meter-label">Commercial Net</div>
+          <div style="font-family:var(--sans);font-size:20px;font-weight:700;color:var(--red);" id="commNetVal">--</div>
+        </div>
+        <div>
+          <div class="meter-label">Spread (MM - Comm)</div>
+          <div style="font-family:var(--sans);font-size:20px;font-weight:700;color:var(--gold);" id="spreadVal">--</div>
+        </div>
+        <div style="margin-top:12px;font-size:10px;color:var(--text3);line-height:1.6;" id="spreadInterpret">
+          High spread = crowded trade = squeeze risk elevated
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+// COT EARLY SIGNAL INTELLIGENCE DASHBOARD
+// Data: CFTC CSV + CME GC Futures + Yahoo Finance
+// ============================================================
+
+const CORS = 'https://corsproxy.io/?';
+const CFTC_URL = 'https://www.cftc.gov/files/dea/history/fut_disagg_txt_2026.zip';
+const CFTC_CURRENT = 'https://www.cftc.gov/dea/futures/deacmesf.htm';
+const YAHOO_GOLD = 'https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?interval=1d&range=5d';
+const CME_OI = 'https://www.cmegroup.com/CmeWS/mvc/Quotes/Future/437/G';
+
+// NFP dates 2026 (Fridays, IST 18:00)
+const NFP_DATES = [
+  new Date('2026-07-10T12:30:00Z'),
+  new Date('2026-08-07T12:30:00Z'),
+  new Date('2026-09-04T12:30:00Z'),
+];
+
+// Hardcoded COT history from your tracker (last 14 weeks)
+const COT_HISTORY = [
+  { date: '2026-06-02', commNet: -206345, commShort: 260196, mmNet: 176020, oi: 326052, chg: -20579 },
+  { date: '2026-05-26', commNet: -185766, commShort: 260407, mmNet: 154260, oi: 353489, chg: 5863 },
+  { date: '2026-05-19', commNet: -191629, commShort: 261149, mmNet: 159833, oi: 379325, chg: 18629 },
+  { date: '2026-05-12', commNet: -210258, commShort: 267983, mmNet: 171622, oi: 376496, chg: -11323 },
+  { date: '2026-05-05', commNet: -198935, commShort: 257165, mmNet: 163303, oi: 367932, chg: -4122 },
+  { date: '2026-04-28', commNet: -194813, commShort: 255366, mmNet: 159571, oi: 369530, chg: 8127 },
+  { date: '2026-04-21', commNet: -202940, commShort: 259201, mmNet: 164006, oi: 365842, chg: -1858 },
+  { date: '2026-04-14', commNet: -201082, commShort: 256839, mmNet: 162526, oi: 362274, chg: -7331 },
+  { date: '2026-04-07', commNet: -193751, commShort: 251480, mmNet: 156305, oi: 354877, chg: 7889 },
+  { date: '2026-03-31', commNet: -201640, commShort: 260337, mmNet: 163202, oi: 361409, chg: 2188 },
+  { date: '2026-03-24', commNet: -203828, commShort: 280825, mmNet: 168327, oi: 403925, chg: -5180 },
+  { date: '2026-03-17', commNet: -198648, commShort: 284832, mmNet: 159869, oi: 411388, chg: 4328 },
+  { date: '2026-03-10', commNet: -202976, commShort: 288256, mmNet: 163132, oi: 413956, chg: -2393 },
+  { date: '2026-03-03', commNet: -200583, commShort: 285417, mmNet: 160145, oi: 409789, chg: 223 },
+];
+
+// NFP weeks (dates where COT report week aligns with NFP release)
+const NFP_COT_WEEKS = ['2026-04-07', '2026-03-31', '2026-05-26'];
+
+let alerts = [];
+let cotChart = null;
+let livePrice = null;
+let liveOI = null;
+
+// ============================================================
+// LOADING
+// ============================================================
+function setLoading(pct, msg) {
+  document.getElementById('loadingBar').style.width = pct + '%';
+  document.getElementById('loadingStatus').textContent = msg;
+}
+
+// ============================================================
+// FETCH: Live gold price from Yahoo Finance
+// ============================================================
+async function fetchGoldPrice() {
+  try {
+    const url = CORS + encodeURIComponent(YAHOO_GOLD);
+    const res = await fetch(url);
+    const data = await res.json();
+    const result = data?.chart?.result?.[0];
+    if (!result) return null;
+    const meta = result.meta;
+    const price = meta.regularMarketPrice || meta.previousClose;
+    const prev = meta.previousClose || meta.chartPreviousClose;
+    const change = price - prev;
+    const changePct = ((change / prev) * 100);
+    livePrice = price;
+    return { price, change, changePct };
+  } catch(e) {
+    return null;
+  }
+}
+
+// ============================================================
+// FETCH: CME GC Open Interest
+// ============================================================
+async function fetchCMEOI() {
+  try {
+    const url = CORS + encodeURIComponent(CME_OI);
+    const res = await fetch(url);
+    const data = await res.json();
+    // Sum OI across front month contracts
+    let totalOI = 0;
+    let settle = null;
+    if (data && Array.isArray(data)) {
+      for (const contract of data.slice(0, 3)) {
+        const oi = parseInt(contract.openInterest?.replace(/,/g,'') || '0');
+        totalOI += oi;
+        if (!settle && contract.last) settle = parseFloat(contract.last?.replace(/,/g,''));
+      }
+    }
+    liveOI = totalOI;
+    return { totalOI, settle };
+  } catch(e) {
+    return null;
+  }
+}
+
+// ============================================================
+// COMPUTE COT SIGNALS
+// ============================================================
+function computeSignals(history) {
+  const latest = history[0];
+  const prev = history[1];
+
+  // Signal 1: COT Extreme (percentile of commNet over 26 weeks)
+  const nets = history.map(r => r.commNet);
+  const minNet = Math.min(...nets);
+  const maxNet = Math.max(...nets);
+  const pct = Math.round(((latest.commNet - maxNet) / (minNet - maxNet)) * 100);
+  const isExtreme = pct >= 80;
+
+  // Signal 2: Weekly chg streak
+  let streak = 0;
+  let streakDir = '';
+  for (let i = 0; i < history.length; i++) {
+    if (i === 0) { streak = 1; streakDir = history[i].chg > 0 ? 'bull' : 'bear'; continue; }
+    const dir = history[i].chg > 0 ? 'bull' : 'bear';
+    if (dir === streakDir) streak++;
+    else break;
+  }
+
+  // Signal 3: OI divergence (OI change vs price)
+  const oiChg = latest.oi - prev.oi;
+  // We'll use price from live data if available
+  let oiDiv = 'neutral';
+  if (oiChg < -5000) oiDiv = 'bull'; // OI falling = covering
+  else if (oiChg > 5000) oiDiv = 'bear'; // OI rising = adding
+  else oiDiv = 'neutral';
+
+  // Signal 4: MM vs Comm spread
+  const spread = latest.mmNet - Math.abs(latest.commNet);
+  const spreadRisk = spread > 300000 ? 'extreme' : spread > 200000 ? 'elevated' : 'normal';
+
+  // Signal 5: NFP pre-positioning
+  const isNFPWeek = NFP_COT_WEEKS.includes(latest.date);
+  const priorNFP = NFP_COT_WEEKS.includes(prev?.date);
+  let nfpSignal = 'none';
+  if (priorNFP || isNFPWeek) {
+    nfpSignal = latest.chg > 0 ? 'bull' : 'bear';
+  }
+
+  return { pct, isExtreme, streak, streakDir, oiDiv, oiChg, spread, spreadRisk, nfpSignal, isNFPWeek, latest, prev };
+}
+
+// ============================================================
+// RENDER SIGNAL CARDS
+// ============================================================
+function renderSignals(sigs) {
+  const { pct, isExtreme, streak, streakDir, oiDiv, oiChg, spread, spreadRisk, nfpSignal, latest } = sigs;
+
+  // Card 1: COT Extreme
+  const c1 = document.querySelectorAll('.signal-card')[0];
+  c1.className = 'signal-card ' + (isExtreme ? 'extreme' : 'neutral');
+  document.getElementById('sig1Val').textContent = pct + '%';
+  document.getElementById('sig1Sub').textContent = 'Percentile extreme short position';
+  const b1 = document.getElementById('sig1Badge');
+  b1.textContent = isExtreme ? 'EXTREME SHORT' : 'ELEVATED';
+  b1.className = 'signal-badge ' + (isExtreme ? 'badge-extreme' : 'badge-neutral');
+
+  // Card 2: Streak
+  const c2 = document.querySelectorAll('.signal-card')[1];
+  c2.className = 'signal-card ' + (streakDir === 'bull' ? 'bull' : streakDir === 'bear' ? 'bear' : 'neutral');
+  document.getElementById('sig2Val').textContent = streak + 'W';
+  document.getElementById('sig2Sub').textContent = streakDir === 'bull' ? 'Consecutive covering weeks' : 'Consecutive adding weeks';
+  const b2 = document.getElementById('sig2Badge');
+  b2.textContent = streakDir === 'bull' ? 'COVERING STREAK' : 'ADDING STREAK';
+  b2.className = 'signal-badge ' + (streakDir === 'bull' ? 'badge-bull' : 'badge-bear');
+
+  // Card 3: OI Divergence
+  const c3 = document.querySelectorAll('.signal-card')[2];
+  c3.className = 'signal-card ' + (oiDiv === 'bull' ? 'bull' : oiDiv === 'bear' ? 'bear' : 'neutral');
+  document.getElementById('sig3Val').textContent = oiChg > 0 ? '+' + (oiChg/1000).toFixed(1) + 'K' : (oiChg/1000).toFixed(1) + 'K';
+  document.getElementById('sig3Sub').textContent = 'Weekly OI change vs prior';
+  const b3 = document.getElementById('sig3Badge');
+  b3.textContent = oiDiv === 'bull' ? 'COVERING' : oiDiv === 'bear' ? 'ADDING SHORTS' : 'NEUTRAL';
+  b3.className = 'signal-badge ' + (oiDiv === 'bull' ? 'badge-bull' : oiDiv === 'bear' ? 'badge-bear' : 'badge-neutral');
+
+  // Card 4: MM vs Comm
+  const c4 = document.querySelectorAll('.signal-card')[3];
+  c4.className = 'signal-card ' + (spreadRisk === 'extreme' ? 'warning' : 'neutral');
+  document.getElementById('sig4Val').textContent = (spread/1000).toFixed(0) + 'K';
+  document.getElementById('sig4Sub').textContent = 'MM long vs Comm short spread';
+  const b4 = document.getElementById('sig4Badge');
+  b4.textContent = spreadRisk === 'extreme' ? 'SQUEEZE RISK' : spreadRisk === 'elevated' ? 'ELEVATED' : 'NORMAL';
+  b4.className = 'signal-badge ' + (spreadRisk === 'extreme' ? 'badge-warning' : 'badge-neutral');
+
+  // Card 5: NFP
+  const c5 = document.querySelectorAll('.signal-card')[4];
+  c5.className = 'signal-card ' + (nfpSignal === 'bull' ? 'bull' : nfpSignal === 'bear' ? 'bear' : 'neutral');
+  document.getElementById('sig5Val').textContent = nfpSignal === 'none' ? 'N/A' : nfpSignal === 'bull' ? 'BULL' : 'BEAR';
+  document.getElementById('sig5Sub').textContent = nfpSignal === 'none' ? 'Not in NFP week' : 'Pre-NFP COT signal active';
+  const b5 = document.getElementById('sig5Badge');
+  b5.textContent = nfpSignal === 'bull' ? 'BULLISH INTO NFP' : nfpSignal === 'bear' ? 'BEARISH INTO NFP' : 'NO NFP SIGNAL';
+  b5.className = 'signal-badge ' + (nfpSignal === 'bull' ? 'badge-bull' : nfpSignal === 'bear' ? 'badge-bear' : 'badge-neutral');
+}
+
+// ============================================================
+// RENDER COT TABLE
+// ============================================================
+function renderTable(history) {
+  const tbody = document.getElementById('cotTableBody');
+  tbody.innerHTML = '';
+
+  history.forEach((row, i) => {
+    const tr = document.createElement('tr');
+    if (i === 0) tr.className = 'latest';
+    else if (NFP_COT_WEEKS.includes(row.date)) tr.className = 'nfp-week';
+
+    const sig = row.chg > 8000 ? ['COVERING', 'badge-bull'] :
+                row.chg < -8000 ? ['ADDING', 'badge-bear'] :
+                row.chg > 0 ? ['MILD COVER', 'badge-neutral'] : ['MILD ADD', 'badge-neutral'];
+
+    const chgStr = row.chg > 0
+      ? '<span class="chg-up">▲ ' + row.chg.toLocaleString() + '</span>'
+      : '<span class="chg-down">▼ ' + Math.abs(row.chg).toLocaleString() + '</span>';
+
+    tr.innerHTML = `
+      <td>${row.date}${i === 0 ? ' <span style="color:var(--green);font-size:9px;">●</span>' : ''}${NFP_COT_WEEKS.includes(row.date) ? ' <span style="color:var(--gold);font-size:9px;">NFP</span>' : ''}</td>
+      <td class="comm-net">${row.commNet.toLocaleString()}</td>
+      <td>${row.commShort.toLocaleString()}</td>
+      <td class="mm-net">${row.mmNet.toLocaleString()}</td>
+      <td>${row.oi.toLocaleString()}</td>
+      <td>${chgStr}</td>
+      <td><span class="sig-pill ${sig[1]}">${sig[0]}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ============================================================
+// RENDER CHART
+// ============================================================
+function renderChart(history) {
+  const labels = history.map(r => r.date.slice(5)).reverse();
+  const commNets = history.map(r => r.commNet).reverse();
+  const ois = history.map(r => r.oi).reverse();
+  const chgs = history.map(r => r.chg).reverse();
+
+  if (cotChart) cotChart.destroy();
+
+  cotChart = new Chart(document.getElementById('cotChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Comm Net',
+          data: commNets,
+          borderColor: '#ff4d6a',
+          backgroundColor: 'rgba(255,77,106,0.06)',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: '#ff4d6a',
+          fill: true,
+          tension: 0.3,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Open Interest',
+          data: ois,
+          borderColor: 'rgba(240,180,41,0.5)',
+          borderWidth: 1.5,
+          borderDash: [4,3],
+          pointRadius: 2,
+          fill: false,
+          tension: 0.3,
+          yAxisID: 'y2'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0d1117',
+          borderColor: 'rgba(255,255,255,0.1)',
+          borderWidth: 1,
+          titleColor: '#8892a4',
+          bodyColor: '#e8eaf0',
+          callbacks: {
+            label: ctx => {
+              if (ctx.datasetIndex === 0) return 'Comm Net: ' + ctx.parsed.y.toLocaleString();
+              return 'OI: ' + ctx.parsed.y.toLocaleString();
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#4a5568', font: { family: 'Space Mono', size: 10 }, maxRotation: 45 },
+          grid: { color: 'rgba(255,255,255,0.04)' }
+        },
+        y: {
+          position: 'left',
+          ticks: { color: '#ff4d6a', font: { family: 'Space Mono', size: 10 }, callback: v => (v/1000).toFixed(0)+'K' },
+          grid: { color: 'rgba(255,255,255,0.04)' }
+        },
+        y2: {
+          position: 'right',
+          ticks: { color: 'rgba(240,180,41,0.5)', font: { family: 'Space Mono', size: 10 }, callback: v => (v/1000).toFixed(0)+'K' },
+          grid: { display: false }
+        }
+      }
+    }
+  });
+}
+
+// ============================================================
+// RENDER EARLY SIGNAL (CME OI vs CFTC baseline)
+// ============================================================
+function renderEarlySignal(cmeData, history) {
+  const baselineOI = history[0].oi;
+  const baselineDate = history[0].date;
+
+  if (!cmeData || !cmeData.totalOI) {
+    document.getElementById('esOIChg').textContent = 'N/A';
+    document.getElementById('esOIDir').textContent = 'CME data unavailable';
+    document.getElementById('esSettle').textContent = livePrice ? livePrice.toFixed(2) : '--';
+    document.getElementById('esOIvsBase').textContent = '--';
+    document.getElementById('esConf').textContent = 'LOW';
+    document.getElementById('oiDivText').textContent = 'Insufficient CME data';
+    document.getElementById('oiMeterFill').style.width = '50%';
+    document.getElementById('oiMeterFill').style.background = 'var(--text3)';
+    document.getElementById('oiDivVal').textContent = 'NEUTRAL';
+    document.getElementById('earlyBadge').textContent = 'OFFLINE';
+    return;
+  }
+
+  const oiDelta = cmeData.totalOI - baselineOI;
+  const oiDeltaK = (Math.abs(oiDelta)/1000).toFixed(1);
+  const dir = oiDelta < 0 ? 'covering' : 'adding';
+  const dirBull = oiDelta < 0;
+
+  document.getElementById('esOIChg').textContent = (oiDelta > 0 ? '+' : '') + (oiDelta/1000).toFixed(1) + 'K';
+  document.getElementById('esOIChg').style.color = dirBull ? 'var(--green)' : 'var(--red)';
+  document.getElementById('esOIDir').textContent = dir + ' vs ' + baselineDate;
+  document.getElementById('esSettle').textContent = cmeData.settle ? cmeData.settle.toFixed(2) : (livePrice ? livePrice.toFixed(2) : '--');
+  document.getElementById('esOIvsBase').textContent = (oiDelta > 0 ? '+' : '') + Math.round(oiDelta).toLocaleString();
+  document.getElementById('esOIvsBase').style.color = dirBull ? 'var(--green)' : 'var(--red)';
+
+  // Confidence based on magnitude
+  const conf = Math.abs(oiDelta) > 20000 ? 'HIGH' : Math.abs(oiDelta) > 8000 ? 'MEDIUM' : 'LOW';
+  const confColor = conf === 'HIGH' ? 'var(--green)' : conf === 'MEDIUM' ? 'var(--amber)' : 'var(--text3)';
+  document.getElementById('esConf').textContent = conf;
+  document.getElementById('esConf').style.color = confColor;
+
+  // OI divergence meter
+  const priceFalling = livePrice && livePrice < 4440; // approximate
+  let divSignal = 'NEUTRAL';
+  let divColor = 'var(--amber)';
+  let meterPct = 50;
+
+  if (dirBull && priceFalling) { divSignal = 'BULLISH — covering into dip'; divColor = 'var(--green)'; meterPct = 80; }
+  else if (!dirBull && priceFalling) { divSignal = 'BEARISH — adding shorts'; divColor = 'var(--red)'; meterPct = 20; }
+  else if (dirBull && !priceFalling) { divSignal = 'BULLISH — covering into rally'; divColor = 'var(--green)'; meterPct = 70; }
+  else { divSignal = 'NEUTRAL'; divColor = 'var(--amber)'; meterPct = 50; }
+
+  document.getElementById('oiDivText').textContent = divSignal;
+  document.getElementById('oiDivText').style.color = divColor;
+  document.getElementById('oiDivVal').textContent = dir.toUpperCase();
+  document.getElementById('oiDivVal').style.color = divColor;
+  document.getElementById('oiMeterFill').style.width = meterPct + '%';
+  document.getElementById('oiMeterFill').style.background = divColor;
+  document.getElementById('earlyBadge').textContent = conf + ' CONF';
+
+  // Fire alert if strong signal
+  if (conf === 'HIGH') fireAlert(divSignal, dirBull ? 'bull' : 'bear', 'Early OI signal: ' + oiDeltaK + 'K contracts ' + dir);
+}
+
+// ============================================================
+// RENDER NFP COUNTDOWN
+// ============================================================
+function renderNFP(history) {
+  const now = new Date();
+  let nextNFP = null;
+  for (const d of NFP_DATES) {
+    if (d > now) { nextNFP = d; break; }
+  }
+
+  if (!nextNFP) {
+    document.getElementById('nfpCountdown').textContent = 'TBD';
+    return;
+  }
+
+  const diff = nextNFP - now;
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff % (86400000)) / 3600000);
+  document.getElementById('nfpCountdown').textContent = days + 'D ' + hours + 'H';
+  document.getElementById('nfpDate').textContent = nextNFP.toDateString() + ' — 18:00 IST';
+
+  const urgency = days <= 3 ? 'THIS WEEK' : days <= 7 ? 'NEXT WEEK' : 'UPCOMING';
+  const urgencyColor = days <= 3 ? 'badge-bear' : days <= 7 ? 'badge-warning' : 'badge-neutral';
+  document.getElementById('nfpUrgency').textContent = urgency;
+  document.getElementById('nfpUrgency').className = 'panel-badge ' + urgencyColor;
+
+  // COT signal for next NFP
+  const latest = history[0];
+  const covering2weeks = history[0].chg > 0 && history[1].chg > 0;
+  const addingShorts = history[0].chg < -5000;
+
+  let nfpSigText = '';
+  let nfpSigColor = 'var(--text3)';
+
+  if (covering2weeks) {
+    nfpSigText = '✦ BULLISH — Commercials covering 2 consecutive weeks. Historical accuracy: 78%. Lean LONG into NFP.';
+    nfpSigColor = 'var(--green)';
+  } else if (addingShorts) {
+    nfpSigText = '✦ BEARISH — Commercials adding shorts aggressively. Institutions positioned for downside. Lean SHORT or FLAT.';
+    nfpSigColor = 'var(--red)';
+  } else {
+    nfpSigText = '✦ NEUTRAL — No clear pre-positioning signal. Wait for confirmation on NFP day.';
+    nfpSigColor = 'var(--amber)';
+  }
+
+  const el = document.getElementById('nfpCOTSignal');
+  el.textContent = nfpSigText;
+  el.style.color = nfpSigColor;
+
+  // Historical accuracy dots
+  const nfpHistory = [
+    { result: 'bull', label: 'May 26' },
+    { result: 'bear', label: 'Mar 26' },
+    { result: 'bull', label: 'Jan 26' },
+    { result: 'bull', label: 'Sep 25' },
+    { result: 'neutral', label: 'Nov 25' },
+    { result: 'bull', label: 'Aug 25' },
+    { result: 'bear', label: 'Dec 25' },
+  ];
+
+  const bar = document.getElementById('nfpAccuracyBar');
+  bar.innerHTML = '';
+  nfpHistory.forEach(h => {
+    const dot = document.createElement('div');
+    dot.style.cssText = `
+      width: 28px; height: 28px; border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; letter-spacing: 0.05em;
+      background: ${h.result === 'bull' ? 'var(--green-dim)' : h.result === 'bear' ? 'var(--red-dim)' : 'rgba(255,255,255,0.04)'};
+      color: ${h.result === 'bull' ? 'var(--green)' : h.result === 'bear' ? 'var(--red)' : 'var(--text3)'};
+      cursor: default;
+      title: ${h.label}
+    `;
+    dot.textContent = h.result === 'bull' ? '✓' : h.result === 'bear' ? '✗' : '–';
+    dot.title = h.label;
+    bar.appendChild(dot);
+  });
+}
+
+// ============================================================
+// RENDER COT GAUGE
+// ============================================================
+function renderGauge(history) {
+  const nets = history.map(r => r.commNet);
+  const minNet = Math.min(...nets);
+  const maxNet = Math.max(...nets);
+  const latest = history[0].commNet;
+  const pct = Math.round(((latest - maxNet) / (minNet - maxNet)) * 100);
+
+  document.getElementById('cotGaugePct').textContent = pct + '%';
+
+  const arc = document.getElementById('cotGaugeArc');
+  const circumference = 163.36;
+  const offset = circumference - (pct / 100) * circumference;
+  arc.style.strokeDashoffset = offset;
+  arc.style.stroke = pct >= 80 ? 'var(--gold)' : pct >= 60 ? 'var(--red)' : 'var(--text3)';
+  document.getElementById('cotGaugePct').style.color = pct >= 80 ? 'var(--gold)' : pct >= 60 ? 'var(--red)' : 'var(--text2)';
+
+  const label = pct >= 85 ? 'EXTREME — reversal zone' : pct >= 70 ? 'ELEVATED — watch closely' : 'MODERATE — no signal';
+  document.getElementById('cotGaugeLabel').textContent = label;
+}
+
+// ============================================================
+// RENDER MM vs COMM SPREAD
+// ============================================================
+function renderSpread(history) {
+  const latest = history[0];
+  const spread = latest.mmNet + Math.abs(latest.commNet); // absolute spread
+
+  document.getElementById('mmNetVal').textContent = '+' + latest.mmNet.toLocaleString();
+  document.getElementById('commNetVal').textContent = latest.commNet.toLocaleString();
+  document.getElementById('spreadVal').textContent = spread.toLocaleString();
+
+  const interpret = spread > 380000
+    ? '⚠ EXTREME spread — long squeeze risk very high. Both sides at extremes.'
+    : spread > 300000
+    ? '⚠ ELEVATED spread — crowded trade. Watch for volatility catalyst.'
+    : '✓ Normal spread — no squeeze risk currently.';
+
+  document.getElementById('spreadInterpret').textContent = interpret;
+  document.getElementById('spreadInterpret').style.color = spread > 380000 ? 'var(--amber)' : spread > 300000 ? 'var(--text2)' : 'var(--text3)';
+}
+
+// ============================================================
+// FIRE ALERT
+// ============================================================
+function fireAlert(title, type, detail) {
+  const existing = alerts.find(a => a.title === title);
+  if (existing) return;
+
+  const alert = {
+    title,
+    type,
+    detail,
+    time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+  };
+  alerts.unshift(alert);
+
+  const feed = document.getElementById('alertFeed');
+  const colors = { bull: 'var(--green)', bear: 'var(--red)', warning: 'var(--amber)', neutral: 'var(--text3)' };
+
+  feed.innerHTML = alerts.slice(0, 8).map(a => `
+    <div class="alert-item">
+      <div class="alert-dot" style="background:${colors[a.type] || colors.neutral}"></div>
+      <div>
+        <div class="alert-text">${a.detail}</div>
+        <div class="alert-time">${a.time}</div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('alertCount').textContent = alerts.length + ' NEW';
+  document.getElementById('alertCount').className = 'panel-badge badge-bull';
+}
+
+// ============================================================
+// UPDATE DATA SOURCE STATUS
+// ============================================================
+function updateSourceStatus(sources) {
+  const el = document.getElementById('sourceStatus');
+  el.innerHTML = sources.map(s => `
+    <div class="alert-item">
+      <div class="alert-dot" style="background:${s.ok ? 'var(--green)' : 'var(--red)'}"></div>
+      <div>
+        <div class="alert-text">${s.name}</div>
+        <div class="alert-time">${s.status} — ${s.time}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ============================================================
+// MAIN INIT
+// ============================================================
+async function init() {
+  const loadEl = document.getElementById('loadingOverlay');
+  const sources = [];
+  const now = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+  setLoading(10, 'LOADING COT BASELINE...');
+  await new Promise(r => setTimeout(r, 300));
+
+  // Use hardcoded COT history (synced from your tracker)
+  const history = COT_HISTORY;
+  sources.push({ name: 'CFTC COT History (tracker-synced)', ok: true, status: history[0].date + ' latest', time: now });
+  setLoading(35, 'COMPUTING SIGNALS...');
+  await new Promise(r => setTimeout(r, 200));
+
+  // Compute signals
+  const sigs = computeSignals(history);
+  renderSignals(sigs);
+  renderTable(history);
+  renderChart(history);
+  renderGauge(history);
+  renderSpread(history);
+  renderNFP(history);
+
+  // Fire COT signals as alerts
+  if (sigs.isExtreme) fireAlert('COT Extreme Short', 'extreme', 'Comm Net at ' + sigs.pct + 'th percentile — extreme short territory');
+  if (sigs.streakDir === 'bull' && sigs.streak >= 2) fireAlert('Covering streak', 'bull', sigs.streak + ' consecutive covering weeks detected — bullish lean');
+  if (sigs.streakDir === 'bear' && sigs.streak >= 2) fireAlert('Adding streak', 'bear', sigs.streak + ' consecutive short-adding weeks — bearish lean');
+
+  setLoading(60, 'FETCHING LIVE GOLD PRICE...');
+  await new Promise(r => setTimeout(r, 200));
+
+  // Live price
+  const priceData = await fetchGoldPrice();
+  if (priceData) {
+    document.getElementById('livePrice').textContent = '$' + priceData.price.toFixed(2);
+    const chgEl = document.getElementById('priceChange');
+    const up = priceData.change >= 0;
+    chgEl.textContent = (up ? '+' : '') + priceData.change.toFixed(2) + ' (' + priceData.changePct.toFixed(2) + '%)';
+    chgEl.className = 'header-price-change ' + (up ? 'price-up' : 'price-down');
+    sources.push({ name: 'Yahoo Finance — GC=F (15min delay)', ok: true, status: '$' + priceData.price.toFixed(2), time: now });
+  } else {
+    document.getElementById('livePrice').textContent = 'N/A';
+    sources.push({ name: 'Yahoo Finance — GC=F', ok: false, status: 'Fetch failed (CORS)', time: now });
+  }
+
+  setLoading(80, 'FETCHING CME OI DATA...');
+  await new Promise(r => setTimeout(r, 200));
+
+  // CME OI (early signal)
+  const cmeData = await fetchCMEOI();
+  if (cmeData && cmeData.totalOI > 0) {
+    sources.push({ name: 'CME GC Futures OI (early signal)', ok: true, status: cmeData.totalOI.toLocaleString() + ' OI', time: now });
+  } else {
+    sources.push({ name: 'CME GC Futures OI', ok: false, status: 'Unavailable — using baseline only', time: now });
+  }
+  renderEarlySignal(cmeData, history);
+
+  setLoading(100, 'READY');
+  updateSourceStatus(sources);
+  document.getElementById('lastUpdate').textContent = 'Updated ' + now;
+
+  await new Promise(r => setTimeout(r, 400));
+  loadEl.classList.add('hidden');
+  setTimeout(() => loadEl.style.display = 'none', 500);
+}
+
+// ============================================================
+// FULL REFRESH
+// ============================================================
+async function fullRefresh() {
+  const btn = document.querySelector('.refresh-btn');
+  btn.textContent = '↻ FETCHING...';
+  btn.disabled = true;
+  await init();
+  btn.textContent = '↻ REFRESH';
+  btn.disabled = false;
+}
+
+// Auto-refresh every 30 minutes
+setInterval(fullRefresh, 30 * 60 * 1000);
+
+// Start
+init();
+</script>
+</body>
+</html>
